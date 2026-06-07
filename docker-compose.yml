@@ -1,0 +1,126 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  postgres-auth:
+    image: postgres:16-alpine
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME}
+      POSTGRES_USER: ${AUTH_DB_USERNAME}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_auth_data:/var/lib/postgresql/data
+
+  postgres-core:
+    image: postgres:16-alpine
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${CORE_DB_NAME}
+      POSTGRES_USER: ${CORE_DB_USERNAME}
+      POSTGRES_PASSWORD: ${CORE_DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_core_data:/var/lib/postgresql/data
+
+  auth-service:
+    build:
+      context: backend/auth-service
+    depends_on:
+      - postgres-auth
+    ports:
+      - "8082:8082"
+    env_file:
+      - .env
+    environment:
+      AUTH_DB_HOST: postgres-auth
+      AUTH_DB_PORT: "5432"
+      AUTH_DB_NAME: ${AUTH_DB_NAME}
+      AUTH_DB_USERNAME: ${AUTH_DB_USERNAME}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      AUTH_SERVER_PORT: "8082"
+      JWT_SECRET: ${JWT_SECRET}
+      GOOGLE_TOKEN_ENCRYPTION_KEY: ${GOOGLE_TOKEN_ENCRYPTION_KEY}
+
+  core-service:
+    build:
+      context: backend/core-statement-service
+    depends_on:
+      - postgres-core
+      - kafka
+    ports:
+      - "8090:8090"
+    env_file:
+      - .env
+    environment:
+      CORE_DATASOURCE_URL: jdbc:postgresql://postgres-core:5432/${CORE_DB_NAME}
+      CORE_DATASOURCE_USERNAME: ${CORE_DB_USERNAME}
+      CORE_DATASOURCE_PASSWORD: ${CORE_DB_PASSWORD}
+      CORE_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CORE_SERVER_PORT: "8090"
+      AUTH_SERVICE_URL: http://auth-service:8082
+      GOOGLE_EXPORT_SERVICE_URL: http://google-export-service:8081
+      JWT_SECRET: ${JWT_SECRET}
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1024M
+
+  google-export-service:
+    build:
+      context: backend/google-export-service
+    depends_on:
+      - kafka
+      - auth-service
+    ports:
+      - "8081:8081"
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: "8081"
+      AUTH_SERVICE_URL: http://auth-service:8082
+      EXPORT_JOB_REQUESTED_TOPIC: statement.export.requested
+      EXPORT_JOB_STATUS_TOPIC: statement.export.status
+
+  frontend:
+    build:
+      context: frontend
+      args:
+        VITE_CORE_API_URL: /api
+        VITE_AUTH_URL: /api/auth
+    ports:
+      - "3000:80"
+    environment:
+      - VITE_CORE_API_URL=/api
+      - VITE_AUTH_URL=/api/auth
+
+volumes:
+  postgres_auth_data:
+  postgres_core_data:

@@ -1,0 +1,13 @@
+package com.example.sheets.core.common.exception
+
+enum class ErrorCode {
+    VALIDATION_FAILED,
+    NOT_FOUND,
+    CONFLICT,
+    TEMPLATE_NOT_PUBLISHED,
+    TEMPLATE_INVALID,
+    OFFERING_EMPTY,
+    EXPORT_ALREADY_RUNNING,
+    GOOGLE_ACCOUNT_NOT_CONNECTED,
+    INTERNAL_ERROR,
+}

@@ -1,0 +1,15 @@
+.idea/
+backend/.idea/
+backend/auth-service/.idea/
+backend/core-statement-service/.idea/
+backend/google-export-service/.idea/
+backend/auth-service/build/
+backend/core-statement-service/build/
+backend/google-export-service/build/
+backend/auth-service/.gradle/
+backend/core-statement-service/.gradle/
+backend/google-export-service/.gradle/
+frontend/node_modules/
+frontend/dist/
+frontend/.idea/
+.env
